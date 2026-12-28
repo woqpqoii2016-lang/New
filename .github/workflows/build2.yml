@@ -1,0 +1,53 @@
+name: Build APK 2
+on: [workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Install buildozer
+        run: |
+          pip install --upgrade pip cython==0.29.36 buildozer
+          sudo apt-get update && sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+      - name: Create game
+        run: |
+          cat << 'EOF' > main.py
+          from kivy.app import App
+          from kivy.uix.widget import Widget
+          from kivy.graphics import Color, Rectangle
+          from kivy.clock import Clock
+          from kivy.core.window import Window
+          import random
+          Window.clearcolor = (0.05, 0.06, 0.1, 1)
+          class Game(Widget):
+              def __init__(self, **kw):
+                  super().__init__(**kw)
+                  self.px, self.py, self.pw, self.ph = 200, 140, 120, 44
+                  self.obs, self.t, self.over = [], 0, False
+                  Clock.schedule_interval(self.upd, 1/60)
+              def on_touch_down(self, touch):
+                  if self.over: self.obs.clear(); self.over = False
+                  self.px = touch.x - self.pw/2
+              def on_touch_move(self, touch):
+                  if not self.over: self.px = touch.x - self.pw/2
+              def upd(self, dt):
+                  if not self.over:
+                      self.t += 1
+                      if self.t % 35 == 0:
+                          self.obs.append([random.randint(0, max(1, int(self.width-120))), self.height, 120, 40])
+                      for o in self.obs[:]:
+                          o[1] -= 8
+                          if self.px < o[0]+o[2] and self.px+self.pw > o[0] and self.py < o[1]+o[3] and self.py+self.ph > o[1]:
+                              self.over = True
+                          if o[1] < -50: self.obs.remove(o)
+                  self.canvas.before.clear()
+                  with self.canvas.before:
+                      Color(0, 0.94, 1, 1); Rectangle(pos=(self.px, self.py), size=(self.pw, self.ph))
+                      Color(1, 0.22, 0.39, 1)
+                      for o in self.obs: Rectangle(pos=(o[0], o[1]), size=(o[2], o[3]))
+          class ApkApp(App):
+              def build(self): return Game()
+          ApkApp().run()
